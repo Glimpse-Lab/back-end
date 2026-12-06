@@ -1,10 +1,12 @@
 package com.glimpse.gpm.service;
 
+import com.glimpse.gpm.config.CacheConfig;
 import com.glimpse.gpm.dto.usuario.UpdateUsuarioRequest;
 import com.glimpse.gpm.entity.Usuario;
 import com.glimpse.gpm.exception.DadosInvalidosException;
 import com.glimpse.gpm.exception.RecursoNaoEncontradoException;
 import com.glimpse.gpm.repository.UsuarioRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Page;
@@ -74,6 +76,7 @@ public class UsuarioService {
      * @param usuarioAtualizado Dados atualizados
      * @return Usuário atualizado
      */
+    @CacheEvict(cacheNames = CacheConfig.USUARIO_AUTH, allEntries = true)
     public Usuario atualizar(Long id, Usuario usuarioAtualizado) {
         Optional<Usuario> usuarioEncontrado = repository.findById(id);
 
@@ -114,6 +117,7 @@ public class UsuarioService {
      * @param updateRequest Dados com campos opcionais
      * @return Usuário atualizado
      */
+    @CacheEvict(cacheNames = CacheConfig.USUARIO_AUTH, allEntries = true)
     public Usuario atualizarParcial(Long id, UpdateUsuarioRequest updateRequest) {
         Optional<Usuario> usuarioEncontrado = repository.findById(id);
 
@@ -145,6 +149,7 @@ public class UsuarioService {
      * @param id ID do usuário
      * @return true se deletado, false caso contrário
      */
+    @CacheEvict(cacheNames = CacheConfig.USUARIO_AUTH, allEntries = true)
     public boolean deletar(Long id) {
         if (repository.existsById(id)) {
             repository.deleteById(id);

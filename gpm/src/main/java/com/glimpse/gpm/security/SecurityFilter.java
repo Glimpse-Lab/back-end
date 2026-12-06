@@ -1,15 +1,15 @@
 package com.glimpse.gpm.security;
 
+import com.glimpse.gpm.dto.usuario.UsuarioAutenticado;
 import com.glimpse.gpm.exception.TokenInvalidoException;
-import com.glimpse.gpm.repository.UsuarioRepository;
 import com.glimpse.gpm.service.TokenService;
+import com.glimpse.gpm.service.UsuarioAutenticadoService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -19,11 +19,11 @@ import java.util.Optional;
 @Component
 public class SecurityFilter extends OncePerRequestFilter {
     private final TokenService tokenService;
-    private final UsuarioRepository usuarioRepository;
+    private final UsuarioAutenticadoService usuarioAutenticadoService;
 
-    public SecurityFilter(TokenService tokenService, UsuarioRepository usuarioRepository) {
+    public SecurityFilter(TokenService tokenService, UsuarioAutenticadoService usuarioAutenticadoService) {
         this.tokenService = tokenService;
-        this.usuarioRepository = usuarioRepository;
+        this.usuarioAutenticadoService = usuarioAutenticadoService;
     }
 
     @Override
@@ -40,15 +40,16 @@ public class SecurityFilter extends OncePerRequestFilter {
                 // Obtém o email do token
                 String email = tokenService.getSubject(token);
                 
-                // Busca o usuário no banco
-                Optional<UserDetails> usuario = usuarioRepository.findByEmail(email).map(u -> (UserDetails) u);
+                // Busca o usuário (cache Redis com fallback para o banco)
+                Optional<UsuarioAutenticado> usuario = usuarioAutenticadoService.buscarPorEmail(email);
 
                 if (usuario.isPresent()) {
                     // Cria a autenticação
+                    var principal = usuario.get().toPrincipal();
                     var authentication = new UsernamePasswordAuthenticationToken(
-                            usuario.get(), 
-                            null, 
-                            usuario.get().getAuthorities()
+                            principal,
+                            null,
+                            principal.getAuthorities()
                     );
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 } else {

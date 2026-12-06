@@ -76,4 +76,32 @@ public class ProdutoServiceTest {
         assertEquals("Janela de Vidro", salvo.getNome());
         verify(repository, times(1)).save(produto);
     }
+
+    @Test
+    void atualizar_DevePreservarImagem_QuandoNaoEnviarNova() {
+        Produto existente = new Produto();
+        existente.setNome("Janela de Vidro");
+        existente.setImagemUrl("http://localhost:8080/uploads/antiga.jpg");
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.save(any(Produto.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        produto.setImagemUrl(null);
+        Produto atualizado = service.atualizar(1L, produto);
+
+        assertEquals("http://localhost:8080/uploads/antiga.jpg", atualizado.getImagemUrl());
+    }
+
+    @Test
+    void atualizar_DeveSubstituirImagem_QuandoEnviarNova() {
+        Produto existente = new Produto();
+        existente.setNome("Janela de Vidro");
+        existente.setImagemUrl("http://localhost:8080/uploads/antiga.jpg");
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.save(any(Produto.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        produto.setImagemUrl("http://localhost:8080/uploads/nova.jpg");
+        Produto atualizado = service.atualizar(1L, produto);
+
+        assertEquals("http://localhost:8080/uploads/nova.jpg", atualizado.getImagemUrl());
+    }
 }

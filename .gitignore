@@ -1,0 +1,6 @@
+# IntelliJ guarda aqui as variaveis de ambiente das configuracoes de execucao
+# (senhas, chaves SMTP...). Nunca versionar.
+.idea/workspace.xml
+.idea/httpRequests/
+.idea/dataSources/
+.env

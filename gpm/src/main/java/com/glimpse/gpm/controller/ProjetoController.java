@@ -77,49 +77,15 @@ public class ProjetoController {
     @Operation(summary = "Listar projetos do portfólio", description = "Retorna uma lista com todos os projetos cadastrados na galeria.")
     @GetMapping
     public ResponseEntity<List<ProjetoResponse>> listar() {
-        List<GaleriaPortfolio> projetos = service.listarProjetos();
-
-        List<ProjetoResponse> responses = projetos.stream()
-                .map(p -> new ProjetoResponse(
-                        p.getId(),
-                        p.getTitulo(),
-                        p.getDescricao(),
-                        p.getLocalizacao(),
-                        p.getImagensUrls(),
-                        p.getMateriaisUtilizados(),
-                        p.getCategoria(),
-                        p.getDataProjeto(),
-                        p.getDataCriacao(),
-                        p.getDataAtualizacao()
-                ))
-                .collect(Collectors.toList());
-
-        return ResponseEntity.ok(responses);
+        return ResponseEntity.ok(service.listarProjetosResponse());
     }
 
     @Operation(summary = "Buscar projeto por ID", description = "Retorna os detalhes de um projeto específico da galeria.")
     @GetMapping("/{id}")
     public ResponseEntity<ProjetoResponse> buscarProjetoPorId(@PathVariable Long id) {
-        Optional<GaleriaPortfolio> projetoEncontrado = service.buscarProjetoPorId(id);
-
-        if (projetoEncontrado.isPresent()) {
-            GaleriaPortfolio p = projetoEncontrado.get();
-            ProjetoResponse response = new ProjetoResponse(
-                    p.getId(),
-                    p.getTitulo(),
-                    p.getDescricao(),
-                    p.getLocalizacao(),
-                    p.getImagensUrls(),
-                    p.getMateriaisUtilizados(),
-                    p.getCategoria(),
-                    p.getDataProjeto(),
-                    p.getDataCriacao(),
-                    p.getDataAtualizacao()
-            );
-            return ResponseEntity.ok(response);
-        } else {
-            return ResponseEntity.notFound().build();
-        }
+        return service.buscarProjetoResponsePorId(id)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @Operation(summary = "Atualizar projeto", description = "Requer autenticação JWT. Atualiza as informações de um projeto existente na galeria.")
