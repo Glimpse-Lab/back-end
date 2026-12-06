@@ -55,7 +55,7 @@ public class OrcamentoController {
 
     @Operation(summary = "Listar orçamentos", description = "Requer autenticação JWT. Sem parâmetros retorna a lista legada; com page e size retorna metadados de paginação. Opcionalmente filtra por search (nome do cliente, e-mail ou descrição do projeto) e por status antes de paginar.")
     @GetMapping
-    public ResponseEntity<?> listar(@RequestParam(required = false) Integer page,
+    public ResponseEntity<Object> listar(@RequestParam(required = false) Integer page,
                                     @RequestParam(required = false) Integer size,
                                     @RequestParam(required = false) String search,
                                     @RequestParam(required = false) String status) {

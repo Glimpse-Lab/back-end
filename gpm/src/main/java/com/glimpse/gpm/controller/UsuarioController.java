@@ -104,7 +104,7 @@ public class UsuarioController {
 
     @Operation(summary = "Listar usuários", description = "Requer autenticação JWT. Sem parâmetros retorna a lista legada; com page e size retorna metadados de paginação.")
     @GetMapping
-    public ResponseEntity<?> listar(@RequestParam(required = false) Integer page,
+    public ResponseEntity<Object> listar(@RequestParam(required = false) Integer page,
                                     @RequestParam(required = false) Integer size) {
         Usuario usuarioLogado = usuarioAutenticado();
         if (page != null || size != null) {
