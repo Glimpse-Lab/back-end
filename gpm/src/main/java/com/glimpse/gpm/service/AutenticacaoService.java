@@ -1,11 +1,12 @@
 package com.glimpse.gpm.service;
 
-import com.glimpse.gpm.entity.PasswordResetToken;
 import com.glimpse.gpm.entity.Usuario;
 import com.glimpse.gpm.exception.TokenInvalidoException;
-import com.glimpse.gpm.repository.PasswordResetTokenRepository;
 import com.glimpse.gpm.repository.UsuarioRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -13,14 +14,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.util.UUID;
-
 @Service
 public class AutenticacaoService implements UserDetailsService {
 
+    private static final Logger log = LoggerFactory.getLogger(AutenticacaoService.class);
+
     private final UsuarioRepository repository;
-    private final PasswordResetTokenRepository tokenRepository;
+    private final PasswordResetTokenStore tokenStore;
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
 
@@ -28,11 +28,11 @@ public class AutenticacaoService implements UserDetailsService {
     private String baseUrl;
 
     public AutenticacaoService(UsuarioRepository repository,
-                               PasswordResetTokenRepository tokenRepository,
+                               PasswordResetTokenStore tokenStore,
                                EmailService emailService,
                                PasswordEncoder passwordEncoder) {
         this.repository = repository;
-        this.tokenRepository = tokenRepository;
+        this.tokenStore = tokenStore;
         this.emailService = emailService;
         this.passwordEncoder = passwordEncoder;
     }
@@ -43,17 +43,16 @@ public class AutenticacaoService implements UserDetailsService {
                 .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado: " + username));
     }
 
-    @Transactional
     public void solicitarRecuperacao(String email) {
         repository.findByEmail(email).ifPresent(usuario -> {
-            tokenRepository.deleteByUsuario(usuario);
-
-            String tokenStr = UUID.randomUUID().toString();
-            PasswordResetToken resetToken = new PasswordResetToken();
-            resetToken.setToken(tokenStr);
-            resetToken.setUsuario(usuario);
-            resetToken.setDataExpiracao(LocalDateTime.now().plusMinutes(15));
-            tokenRepository.save(resetToken);
+            String tokenStr;
+            try {
+                tokenStr = tokenStore.emitir(usuario.getId());
+            } catch (DataAccessException e) {
+                // A resposta é sempre 200 (não revela se o e-mail existe), então a falha só é logada
+                log.error("Não foi possível gerar o token de recuperação (Redis indisponível): {}", e.getMessage());
+                return;
+            }
 
             String link = baseUrl + "/redefinir-senha?token=" + tokenStr;
             emailService.enviarEmailRecuperacao(usuario.getEmail(), link);
@@ -62,18 +61,13 @@ public class AutenticacaoService implements UserDetailsService {
 
     @Transactional
     public void redefinirSenha(String token, String novaSenha) {
-        PasswordResetToken resetToken = tokenRepository.findByToken(token)
-                .orElseThrow(() -> new TokenInvalidoException("Token inválido ou não encontrado."));
+        // Token expirado, já usado ou inexistente são indistinguíveis de propósito
+        Long usuarioId = tokenStore.consumir(token)
+                .orElseThrow(() -> new TokenInvalidoException("Token inválido ou expirado."));
 
-        if (resetToken.isExpirado()) {
-            tokenRepository.delete(resetToken);
-            throw new TokenInvalidoException("O link de recuperação expirou.");
-        }
-
-        Usuario usuario = resetToken.getUsuario();
+        Usuario usuario = repository.findById(usuarioId)
+                .orElseThrow(() -> new TokenInvalidoException("Token inválido ou expirado."));
         usuario.setSenha(passwordEncoder.encode(novaSenha));
         repository.save(usuario);
-
-        tokenRepository.delete(resetToken);
     }
 }

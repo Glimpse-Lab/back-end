@@ -73,4 +73,19 @@ public class ProjetoServiceTest {
         assertEquals("Projeto não encontrado.", exception.getMessage());
         verify(repository, never()).save(any(GaleriaPortfolio.class));
     }
+
+    @Test
+    void atualizar_DevePreservarImagem_QuandoNaoEnviarNova() {
+        GaleriaPortfolio existente = new GaleriaPortfolio();
+        existente.setTitulo("Fachada Comercial");
+        existente.setImagensUrls("http://localhost:8080/uploads/antiga.jpg");
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(categoriaRepository.findById(categoria.getId())).thenReturn(Optional.of(categoria));
+        when(repository.save(any(GaleriaPortfolio.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projeto.setImagensUrls(null);
+        GaleriaPortfolio atualizado = service.atualizar(1L, projeto);
+
+        assertEquals("http://localhost:8080/uploads/antiga.jpg", atualizado.getImagensUrls());
+    }
 }

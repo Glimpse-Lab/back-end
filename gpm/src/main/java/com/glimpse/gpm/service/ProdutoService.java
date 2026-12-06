@@ -1,5 +1,7 @@
 package com.glimpse.gpm.service;
 
+import com.glimpse.gpm.config.CacheConfig;
+import com.glimpse.gpm.dto.produto.ProdutoResponse;
 import com.glimpse.gpm.entity.Categoria;
 import com.glimpse.gpm.entity.Produto;
 import com.glimpse.gpm.exception.DadosInvalidosException;
@@ -7,11 +9,14 @@ import com.glimpse.gpm.exception.RecursoNaoEncontradoException;
 import com.glimpse.gpm.repository.CategoriaRepository;
 import com.glimpse.gpm.repository.ProdutoRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 public class ProdutoService {
@@ -31,6 +36,7 @@ public class ProdutoService {
         this.fileUploadService = fileUploadService;
     }
 
+    @CacheEvict(cacheNames = {CacheConfig.PRODUTOS, CacheConfig.PRODUTOS_LISTA}, allEntries = true)
     public Produto salvar(Produto produto) {
         if (produto.getNome() == null || produto.getNome().trim().isEmpty()) {
             throw new DadosInvalidosException("O nome do produto é obrigatório.");
@@ -70,6 +76,31 @@ public class ProdutoService {
         return repository.findById(id);
     }
 
+    @Cacheable(cacheNames = CacheConfig.PRODUTOS_LISTA, key = "'all'", sync = true)
+    public List<ProdutoResponse> listarProdutosResponse() {
+        return repository.findAll().stream().map(ProdutoService::toResponse).collect(Collectors.toList());
+    }
+
+    @Cacheable(cacheNames = CacheConfig.PRODUTOS, key = "#id", unless = "#result == null")
+    public Optional<ProdutoResponse> buscarProdutoResponsePorId(Long id) {
+        return repository.findById(id).map(ProdutoService::toResponse);
+    }
+
+    public static ProdutoResponse toResponse(Produto p) {
+        return new ProdutoResponse(
+                p.getId(),
+                p.getNome(),
+                p.getDescricao(),
+                p.getPreco(),
+                p.getQuantidadeEstoque(),
+                p.getEspecificacaoTecnica(),
+                p.getCategoria() != null ? p.getCategoria().getId() : null,
+                p.getCategoria() != null ? p.getCategoria().getNome() : null,
+                p.getImagemUrl()
+        );
+    }
+
+    @CacheEvict(cacheNames = {CacheConfig.PRODUTOS, CacheConfig.PRODUTOS_LISTA}, allEntries = true)
     public Produto atualizar(Long id, Produto produtoAtualizado) {
         Produto produtoBanco = repository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado."));
@@ -84,12 +115,16 @@ public class ProdutoService {
         produtoBanco.setPreco(produtoAtualizado.getPreco());
         produtoBanco.setQuantidadeEstoque(produtoAtualizado.getQuantidadeEstoque());
         produtoBanco.setEspecificacaoTecnica(produtoAtualizado.getEspecificacaoTecnica());
-        produtoBanco.setImagemUrl(produtoAtualizado.getImagemUrl());
+        // Sem imagem nova, preserva a existente (o front não reenvia a URL ao editar)
+        if (produtoAtualizado.getImagemUrl() != null && !produtoAtualizado.getImagemUrl().isBlank()) {
+            produtoBanco.setImagemUrl(produtoAtualizado.getImagemUrl());
+        }
         produtoBanco.setCategoria(produtoAtualizado.getCategoria());
 
         return repository.save(produtoBanco);
     }
 
+    @CacheEvict(cacheNames = {CacheConfig.PRODUTOS, CacheConfig.PRODUTOS_LISTA}, allEntries = true)
     public boolean excluir(Long id) {
         if (repository.existsById(id)) {
             repository.deleteById(id);

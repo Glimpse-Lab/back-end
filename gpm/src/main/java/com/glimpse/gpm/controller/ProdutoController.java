@@ -73,47 +73,15 @@ public class ProdutoController {
     @Operation(summary = "Listar todos os produtos", description = "Requer autenticação JWT. Retorna uma lista completa com todos os produtos do estoque.")
     @GetMapping
     public ResponseEntity<List<ProdutoResponse>> listar() {
-        List<Produto> produtos = service.listarProdutos();
-
-        List<ProdutoResponse> responses = produtos.stream()
-                .map(p -> new ProdutoResponse(
-                        p.getId(),
-                        p.getNome(),
-                        p.getDescricao(),
-                        p.getPreco(),
-                        p.getQuantidadeEstoque(),
-                        p.getEspecificacaoTecnica(),
-                        p.getCategoria() != null ? p.getCategoria().getId() : null,
-                        p.getCategoria() != null ? p.getCategoria().getNome() : null,
-                        p.getImagemUrl()
-                ))
-                .collect(Collectors.toList());
-
-        return ResponseEntity.ok(responses);
+        return ResponseEntity.ok(service.listarProdutosResponse());
     }
 
     @Operation(summary = "Buscar produto por ID", description = "Requer autenticação JWT. Retorna os dados detalhados de um produto específico.")
     @GetMapping("/{id}")
     public ResponseEntity<ProdutoResponse> buscarProdutoPorId(@PathVariable Long id) {
-        Optional<Produto> produtoEncontrado = service.buscarProdutoPorId(id);
-
-        if (produtoEncontrado.isPresent()) {
-            Produto p = produtoEncontrado.get();
-            ProdutoResponse response = new ProdutoResponse(
-                    p.getId(),
-                    p.getNome(),
-                    p.getDescricao(),
-                    p.getPreco(),
-                    p.getQuantidadeEstoque(),
-                    p.getEspecificacaoTecnica(),
-                    p.getCategoria() != null ? p.getCategoria().getId() : null,
-                    p.getCategoria() != null ? p.getCategoria().getNome() : null,
-                    p.getImagemUrl()
-            );
-            return ResponseEntity.ok(response);
-        } else {
-            return ResponseEntity.notFound().build();
-        }
+        return service.buscarProdutoResponsePorId(id)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @Operation(summary = "Atualizar produto", description = "Requer autenticação JWT. Atualiza as informações (nome, preço, estoque, etc.) de um produto existente.")

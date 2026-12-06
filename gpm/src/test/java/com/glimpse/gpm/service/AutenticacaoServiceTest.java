@@ -1,9 +1,7 @@
 package com.glimpse.gpm.service;
 
-import com.glimpse.gpm.entity.PasswordResetToken;
 import com.glimpse.gpm.entity.Usuario;
 import com.glimpse.gpm.exception.TokenInvalidoException;
-import com.glimpse.gpm.repository.PasswordResetTokenRepository;
 import com.glimpse.gpm.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,9 +9,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,7 +26,7 @@ public class AutenticacaoServiceTest {
     private UsuarioRepository repository;
 
     @Mock
-    private PasswordResetTokenRepository tokenRepository;
+    private PasswordResetTokenStore tokenStore;
 
     @Mock
     private EmailService emailService;
@@ -40,62 +38,75 @@ public class AutenticacaoServiceTest {
     private AutenticacaoService service;
 
     private Usuario usuario;
-    private PasswordResetToken resetToken;
 
     @BeforeEach
     void setUp() {
         usuario = new Usuario();
+        usuario.setId(7L);
         usuario.setEmail("admin@gpm.com");
         usuario.setSenha("senhaAntiga");
-
-        resetToken = new PasswordResetToken();
-        resetToken.setToken("token-uuid-valido");
-        resetToken.setUsuario(usuario);
-        resetToken.setDataExpiracao(LocalDateTime.now().plusMinutes(15)); // Token válido
     }
 
     @Test
     void solicitarRecuperacao_DeveGerarTokenEEnviarEmail_QuandoUsuarioExistir() {
-        // Arrange
         when(repository.findByEmail(usuario.getEmail())).thenReturn(Optional.of(usuario));
+        when(tokenStore.emitir(7L)).thenReturn("token-gerado");
 
-        // Act
         service.solicitarRecuperacao(usuario.getEmail());
 
-        // Assert
-        verify(tokenRepository, times(1)).deleteByUsuario(usuario);
-        verify(tokenRepository, times(1)).save(any(PasswordResetToken.class));
-        verify(emailService, times(1)).enviarEmailRecuperacao(eq(usuario.getEmail()), anyString());
+        verify(tokenStore, times(1)).emitir(7L);
+        verify(emailService, times(1)).enviarEmailRecuperacao(eq(usuario.getEmail()), contains("token-gerado"));
     }
 
     @Test
-    void redefinirSenha_DeveAtualizarSenhaEDeletarToken_QuandoTokenValido() {
-        // Arrange
-        when(tokenRepository.findByToken(resetToken.getToken())).thenReturn(Optional.of(resetToken));
+    void solicitarRecuperacao_NaoDeveFazerNada_QuandoUsuarioNaoExistir() {
+        when(repository.findByEmail("ninguem@gpm.com")).thenReturn(Optional.empty());
+
+        service.solicitarRecuperacao("ninguem@gpm.com");
+
+        verifyNoInteractions(tokenStore, emailService);
+    }
+
+    @Test
+    void solicitarRecuperacao_NaoDeveLancarNemEnviarEmail_QuandoRedisIndisponivel() {
+        when(repository.findByEmail(usuario.getEmail())).thenReturn(Optional.of(usuario));
+        when(tokenStore.emitir(7L)).thenThrow(new RedisConnectionFailureException("fora do ar"));
+
+        assertDoesNotThrow(() -> service.solicitarRecuperacao(usuario.getEmail()));
+
+        verify(emailService, never()).enviarEmailRecuperacao(anyString(), anyString());
+    }
+
+    @Test
+    void redefinirSenha_DeveAtualizarSenha_QuandoTokenValido() {
+        when(tokenStore.consumir("token-valido")).thenReturn(Optional.of(7L));
+        when(repository.findById(7L)).thenReturn(Optional.of(usuario));
         when(passwordEncoder.encode("novaSenha123")).thenReturn("novaSenhaHash");
 
-        // Act
-        service.redefinirSenha(resetToken.getToken(), "novaSenha123");
+        service.redefinirSenha("token-valido", "novaSenha123");
 
-        // Assert
         assertEquals("novaSenhaHash", usuario.getSenha());
         verify(repository, times(1)).save(usuario);
-        verify(tokenRepository, times(1)).delete(resetToken);
     }
 
     @Test
-    void redefinirSenha_DeveLancarException_QuandoTokenExpirado() {
-        // Arrange
-        resetToken.setDataExpiracao(LocalDateTime.now().minusMinutes(5)); // Token expirado no passado
-        when(tokenRepository.findByToken(resetToken.getToken())).thenReturn(Optional.of(resetToken));
+    void redefinirSenha_DeveLancarException_QuandoTokenInvalidoOuExpirado() {
+        when(tokenStore.consumir("token-ruim")).thenReturn(Optional.empty());
 
-        // Act & Assert
-        TokenInvalidoException exception = assertThrows(TokenInvalidoException.class, () -> {
-            service.redefinirSenha(resetToken.getToken(), "novaSenha123");
-        });
+        TokenInvalidoException exception = assertThrows(TokenInvalidoException.class,
+                () -> service.redefinirSenha("token-ruim", "novaSenha123"));
 
-        assertEquals("O link de recuperação expirou.", exception.getMessage());
+        assertEquals("Token inválido ou expirado.", exception.getMessage());
         verify(repository, never()).save(any(Usuario.class));
-        verify(tokenRepository, times(1)).delete(resetToken);
+    }
+
+    @Test
+    void redefinirSenha_DeveLancarException_QuandoUsuarioDoTokenNaoExisteMais() {
+        when(tokenStore.consumir("token-valido")).thenReturn(Optional.of(99L));
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(TokenInvalidoException.class, () -> service.redefinirSenha("token-valido", "novaSenha123"));
+
+        verify(repository, never()).save(any(Usuario.class));
     }
 }
